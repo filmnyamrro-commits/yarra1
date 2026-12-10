@@ -202,6 +202,14 @@ export function setMusicMuted(muted: boolean) {
   }
 }
 
+function duckBackgroundMusic(durationSec = 0.75) {
+  if (isMuted || isMusicMuted || !audioCtx || !musicGain) return;
+  const now = audioCtx.currentTime;
+  musicGain.gain.cancelScheduledValues(now);
+  musicGain.gain.setTargetAtTime(0.16, now, 0.03);
+  musicGain.gain.setTargetAtTime(0.65, now + durationSec, 0.18);
+}
+
 function playTone(
   freq: number,
   duration: number,
@@ -234,6 +242,69 @@ function playTone(
   osc.stop(start + duration + 0.02);
 }
 
+function playBellNote(freq: number, duration: number, volume: number, delay: number) {
+  playTone(freq, duration, 'sine', volume, delay);
+  playTone(freq * 2, duration * 0.65, 'triangle', volume * 0.28, delay);
+}
+
+function playWrongSlide(
+  startFreq: number,
+  endFreq: number,
+  duration: number,
+  volume: number,
+  delay: number,
+  withVibrato = false
+) {
+  const ctx = getContext();
+  if (!ctx) return;
+
+  const start = ctx.currentTime + delay;
+  const osc = ctx.createOscillator();
+  const subOsc = ctx.createOscillator();
+  const filter = ctx.createBiquadFilter();
+  const gain = ctx.createGain();
+
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(startFreq, start);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), start + duration);
+
+  subOsc.type = 'triangle';
+  subOsc.frequency.setValueAtTime(startFreq * 0.5, start);
+  subOsc.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq * 0.5), start + duration);
+
+  filter.type = 'lowpass';
+  filter.Q.value = 3.2;
+  filter.frequency.setValueAtTime(980, start);
+  filter.frequency.exponentialRampToValueAtTime(340, start + duration);
+
+  gain.gain.setValueAtTime(0.001, start);
+  gain.gain.exponentialRampToValueAtTime(volume, start + 0.02);
+  gain.gain.setValueAtTime(volume * 0.85, start + duration * 0.65);
+  gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+
+  if (withVibrato) {
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(6.5, start);
+    lfoGain.gain.setValueAtTime(8, start);
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+    lfo.start(start);
+    lfo.stop(start + duration + 0.03);
+  }
+
+  osc.connect(filter);
+  subOsc.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+
+  osc.start(start);
+  subOsc.start(start);
+  osc.stop(start + duration + 0.03);
+  subOsc.stop(start + duration + 0.03);
+}
+
 export function playClick() {
   playTone(540, 0.06, 'triangle', 0.08, 0, 680);
 }
@@ -243,15 +314,35 @@ export function playTick() {
 }
 
 export function playCorrect() {
-  playTone(523.25, 0.12, 'triangle', 0.13, 0);
-  playTone(659.25, 0.12, 'triangle', 0.13, 0.09);
-  playTone(783.99, 0.14, 'triangle', 0.14, 0.18);
-  playTone(1046.5, 0.24, 'sine', 0.14, 0.27);
+  duckBackgroundMusic(0.75);
+
+  // Sparkling ascending game-show chime
+  playBellNote(523.25, 0.14, 0.14, 0); // C5
+  playBellNote(659.25, 0.14, 0.14, 0.075); // E5
+  playBellNote(783.99, 0.15, 0.15, 0.15); // G5
+
+  // Celebratory full C-major chord bloom
+  playBellNote(1046.5, 0.45, 0.17, 0.23); // C6
+  playTone(523.25, 0.42, 'triangle', 0.08, 0.23);
+  playTone(659.25, 0.42, 'triangle', 0.08, 0.23);
+  playTone(783.99, 0.42, 'triangle', 0.08, 0.23);
+
+  // Magical high sparkle overtones
+  playTone(1318.51, 0.24, 'sine', 0.055, 0.31); // E6
+  playTone(1567.98, 0.28, 'sine', 0.045, 0.38); // G6
+  playTone(2093.0, 0.3, 'sine', 0.035, 0.45); // C7
 }
 
 export function playWrong() {
-  playTone(320, 0.16, 'triangle', 0.11, 0, 260);
-  playTone(240, 0.24, 'triangle', 0.1, 0.15, 190);
+  duckBackgroundMusic(0.8);
+
+  // Soft low thud on wrong pick
+  playTone(130, 0.14, 'sine', 0.12, 0, 68);
+
+  // Classic cartoon "wah-wah-waaah" descending trombone slides
+  playWrongSlide(311.13, 285.0, 0.17, 0.11, 0.02);
+  playWrongSlide(293.66, 268.0, 0.17, 0.11, 0.2);
+  playWrongSlide(261.63, 174.61, 0.46, 0.13, 0.38, true);
 }
 
 export function playDiceRoll() {
