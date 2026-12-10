@@ -5,6 +5,7 @@ import {
   Dices,
   Film,
   HelpCircle,
+  Music,
   Pause,
   Play,
   RotateCcw,
@@ -44,7 +45,10 @@ import {
   playTick,
   playVictory,
   playWrong,
+  setMusicMuted,
   setSoundMuted,
+  startBackgroundMusic,
+  stopBackgroundMusic,
 } from './utils/sound';
 
 const USED_QUESTIONS_STORAGE_KEY = 'yarra_used_question_ids_v1';
@@ -87,6 +91,7 @@ export function App() {
   const [difficulty, setDifficulty] = useState<DifficultySetting>(3);
   const [timerSeconds, setTimerSeconds] = useState<TimerSeconds>(20);
   const [soundOn, setSoundOn] = useState(true);
+  const [songOn, setSongOn] = useState(true);
   const [showInstructions, setShowInstructions] = useState(false);
   const [showWelcomeVideo, setShowWelcomeVideo] = useState(false);
 
@@ -127,16 +132,50 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    return () => clearAllTimers();
+    return () => {
+      clearAllTimers();
+      stopBackgroundMusic();
+    };
   }, [clearAllTimers]);
 
-  const toggleSound = () => {
-    const next = !soundOn;
-    setSoundOn(next);
-    setSoundMuted(!next);
-    if (next) {
+  // Unlock Web Audio and start the looping background song on first user interaction
+  useEffect(() => {
+    if (!soundOn || !songOn) return;
+
+    const unlockSong = () => {
+      startBackgroundMusic();
+    };
+
+    window.addEventListener('pointerdown', unlockSong, { passive: true });
+    window.addEventListener('keydown', unlockSong, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlockSong);
+      window.removeEventListener('keydown', unlockSong);
+    };
+  }, [soundOn, songOn]);
+
+  const toggleMute = () => {
+    const nextSoundOn = !soundOn;
+    setSoundOn(nextSoundOn);
+    setSoundMuted(!nextSoundOn);
+    if (nextSoundOn) {
       playClick();
     }
+  };
+
+  const toggleSong = () => {
+    if (!soundOn) {
+      setSoundOn(true);
+      setSoundMuted(false);
+      setSongOn(true);
+      setMusicMuted(false);
+      playClick();
+      return;
+    }
+    const nextSongOn = !songOn;
+    setSongOn(nextSongOn);
+    setMusicMuted(!nextSongOn);
+    playClick();
   };
 
   const drawNextQuestion = useCallback((diff: DifficultySetting): ScienceQuestion => {
@@ -454,16 +493,35 @@ export function App() {
 
             <button
               type="button"
-              onClick={toggleSound}
-              aria-label={soundOn ? 'Turn sound off' : 'Turn sound on'}
-              className="flex items-center gap-1.5 hover:text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={toggleSong}
+              aria-label={songOn && soundOn ? 'Turn song off' : 'Turn song on'}
+              className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                songOn && soundOn
+                  ? 'border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100'
+                  : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'
+              }`}
+            >
+              <Music className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{songOn && soundOn ? 'Song On' : 'Song Off'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={soundOn ? 'Mute all audio' : 'Unmute audio'}
+              aria-pressed={!soundOn}
+              className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                soundOn
+                  ? 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                  : 'border-rose-300 bg-rose-600 text-white hover:bg-rose-700'
+              }`}
             >
               {soundOn ? (
-                <Volume2 className="h-4 w-4 text-emerald-600" />
+                <Volume2 className="h-3.5 w-3.5 text-emerald-600" />
               ) : (
-                <VolumeX className="h-4 w-4 text-slate-400" />
+                <VolumeX className="h-3.5 w-3.5 text-white" />
               )}
-              <span className="hidden sm:inline">{soundOn ? 'Sound On' : 'Sound Off'}</span>
+              <span>{soundOn ? 'Mute' : 'Muted'}</span>
             </button>
 
             {screen === 'playing' && (

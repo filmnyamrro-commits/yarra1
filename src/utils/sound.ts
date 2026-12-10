@@ -1,12 +1,20 @@
-// Synthesized gentle Web Audio API sound effects (no external files required)
+// Synthesized gentle Web Audio API sound effects & looping background song (no external files required)
 
 let audioCtx: AudioContext | null = null;
 let isMuted = false;
+let isMusicMuted = false;
 
-function getContext(): AudioContext | null {
-  if (isMuted || typeof window === 'undefined') return null;
+let musicGain: GainNode | null = null;
+let musicIntervalId: number | null = null;
+let nextNoteTime = 0;
+let currentStep = 0;
+
+function ensureAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
   if (!audioCtx) {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return null;
     audioCtx = new AudioCtx();
   }
@@ -16,8 +24,182 @@ function getContext(): AudioContext | null {
   return audioCtx;
 }
 
+function getContext(): AudioContext | null {
+  if (isMuted) return null;
+  return ensureAudioContext();
+}
+
+function getMusicGain(ctx: AudioContext): GainNode {
+  if (!musicGain) {
+    musicGain = ctx.createGain();
+    musicGain.gain.setValueAtTime(isMuted || isMusicMuted ? 0 : 0.65, ctx.currentTime);
+    musicGain.connect(ctx.destination);
+  }
+  return musicGain;
+}
+
+function scheduleMusicTone(
+  ctx: AudioContext,
+  dest: AudioNode,
+  freq: number,
+  startTime: number,
+  duration: number,
+  type: OscillatorType,
+  volume: number
+) {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, startTime);
+
+  gain.gain.setValueAtTime(0.0001, startTime);
+  gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.016);
+  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+  osc.connect(gain);
+  gain.connect(dest);
+
+  osc.start(startTime);
+  osc.stop(startTime + duration + 0.03);
+}
+
+// 64-step (8-bar) C Major Science Adventure Song
+const STEP_SECONDS = 0.24; // ~125 BPM eighth-note grid
+const TOTAL_STEPS = 64;
+
+const C3 = 130.81;
+const D3 = 146.83;
+const F3 = 174.61;
+const G3 = 196.0;
+const A3 = 220.0;
+
+const C4 = 261.63;
+const D4 = 293.66;
+const E4 = 329.63;
+const F4 = 349.23;
+const G4 = 392.0;
+const A4 = 440.0;
+const B4 = 493.88;
+const C5 = 523.25;
+const D5 = 587.33;
+const E5 = 659.25;
+const F5 = 698.46;
+const G5 = 783.99;
+const A5 = 880.0;
+
+const SONG_MELODY: (number | null)[] = [
+  // Bar 1 (C)
+  E5, null, G5, null, E5, D5, C5, null,
+  // Bar 2 (G)
+  D5, null, G5, null, B4, C5, D5, null,
+  // Bar 3 (Am)
+  E5, null, A5, null, G5, E5, C5, null,
+  // Bar 4 (F)
+  F5, E5, D5, C5, D5, null, null, null,
+  // Bar 5 (C)
+  C5, D5, E5, G5, E5, null, C5, null,
+  // Bar 6 (F)
+  A4, C5, F5, null, E5, D5, C5, null,
+  // Bar 7 (G)
+  D5, E5, F5, G5, B4, D5, G5, null,
+  // Bar 8 (C -> G)
+  E5, C5, D5, B4, C5, null, G4, null,
+];
+
+const BAR_CHORDS: { bass: number; tones: [number, number, number] }[] = [
+  { bass: C3, tones: [C4, E4, G4] }, // Bar 1: C
+  { bass: G3, tones: [G4, B4, D5] }, // Bar 2: G
+  { bass: A3, tones: [A4, C5, E5] }, // Bar 3: Am
+  { bass: F3, tones: [F4, A4, C5] }, // Bar 4: F
+  { bass: C3, tones: [C4, E4, G4] }, // Bar 5: C
+  { bass: F3, tones: [F4, A4, C5] }, // Bar 6: F
+  { bass: G3, tones: [G4, B4, D5] }, // Bar 7: G
+  { bass: D3, tones: [G4, B4, D5] }, // Bar 8: G turnaround (starts C3 on beat 1)
+];
+
+function scheduleSongStep(ctx: AudioContext, dest: AudioNode, step: number, time: number) {
+  const barIdx = Math.floor(step / 8);
+  const stepInBar = step % 8;
+  const chord = BAR_CHORDS[barIdx];
+
+  // Lead marimba voice
+  const melodyFreq = SONG_MELODY[step];
+  if (melodyFreq !== null) {
+    scheduleMusicTone(ctx, dest, melodyFreq, time, 0.21, 'triangle', 0.052);
+    scheduleMusicTone(ctx, dest, melodyFreq * 2, time, 0.12, 'sine', 0.012);
+  }
+
+  // Warm bass pulse on beats 1 and 3
+  if (stepInBar === 0 || stepInBar === 4) {
+    const bassFreq = barIdx === 7 && stepInBar === 0 ? C3 : chord.bass;
+    scheduleMusicTone(ctx, dest, bassFreq, time, 0.36, 'sine', 0.068);
+  }
+
+  // Gentle chord arpeggio accompaniment on off-beats
+  if (stepInBar % 2 === 1) {
+    const arpNote = chord.tones[Math.floor(stepInBar / 2) % chord.tones.length];
+    scheduleMusicTone(ctx, dest, arpNote, time, 0.16, 'sine', 0.02);
+  }
+}
+
+export function stopBackgroundMusic() {
+  if (musicIntervalId !== null && typeof window !== 'undefined') {
+    window.clearInterval(musicIntervalId);
+    musicIntervalId = null;
+  }
+  if (audioCtx && musicGain) {
+    musicGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.025);
+  }
+}
+
+export function startBackgroundMusic() {
+  if (isMuted || isMusicMuted || typeof window === 'undefined') return;
+  const ctx = ensureAudioContext();
+  if (!ctx) return;
+
+  const dest = getMusicGain(ctx);
+  dest.gain.setTargetAtTime(0.65, ctx.currentTime, 0.05);
+
+  if (musicIntervalId !== null) return;
+
+  nextNoteTime = ctx.currentTime + 0.06;
+  musicIntervalId = window.setInterval(() => {
+    if (isMuted || isMusicMuted || !audioCtx || audioCtx.state !== 'running') {
+      return;
+    }
+    const mg = getMusicGain(audioCtx);
+    while (nextNoteTime < audioCtx.currentTime + 0.24) {
+      scheduleSongStep(audioCtx, mg, currentStep, nextNoteTime);
+      nextNoteTime += STEP_SECONDS;
+      currentStep = (currentStep + 1) % TOTAL_STEPS;
+    }
+  }, 90);
+}
+
 export function setSoundMuted(muted: boolean) {
   isMuted = muted;
+  if (muted) {
+    stopBackgroundMusic();
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore
+      }
+    }
+  } else if (!isMusicMuted) {
+    startBackgroundMusic();
+  }
+}
+
+export function setMusicMuted(muted: boolean) {
+  isMusicMuted = muted;
+  if (muted || isMuted) {
+    stopBackgroundMusic();
+  } else {
+    startBackgroundMusic();
+  }
 }
 
 function playTone(
