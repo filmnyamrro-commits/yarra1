@@ -63,6 +63,30 @@ function shuffleArray<T>(items: T[]): T[] {
   return arr;
 }
 
+function shuffleQuestionOptions(
+  question: ScienceQuestion,
+  targetCorrectIndex: 0 | 1 | 2 | 3
+): ScienceQuestion {
+  const correctText = question.options[question.correctIndex];
+  const wrongOptions = shuffleArray(
+    question.options.filter((_, idx) => idx !== question.correctIndex)
+  );
+  const reordered: string[] = [];
+  let wrongCursor = 0;
+  for (let i = 0; i < 4; i++) {
+    if (i === targetCorrectIndex) {
+      reordered.push(correctText);
+    } else {
+      reordered.push(wrongOptions[wrongCursor++]);
+    }
+  }
+  return {
+    ...question,
+    options: reordered as [string, string, string, string],
+    correctIndex: targetCorrectIndex,
+  };
+}
+
 function loadUsedQuestionIds(): Set<string> {
   try {
     const raw = window.localStorage.getItem(USED_QUESTIONS_STORAGE_KEY);
@@ -118,6 +142,8 @@ export function App() {
   const questionDecksRef = useRef<Map<GradeLevel, ScienceQuestion[]>>(new Map());
   const gradeDeckRef = useRef<GradeLevel[]>([]);
   const recentQuestionIdsRef = useRef<string[]>([]);
+  const correctSlotDeckRef = useRef<(0 | 1 | 2 | 3)[]>([]);
+  const lastCorrectSlotRef = useRef<number>(-1);
   const timersRef = useRef<number[]>([]);
 
   const clearAllTimers = useCallback(() => {
@@ -228,7 +254,21 @@ export function App() {
       ...recentQuestionIdsRef.current.slice(-14),
       picked.id,
     ];
-    return picked;
+
+    if (correctSlotDeckRef.current.length === 0) {
+      let nextSlots = shuffleArray<0 | 1 | 2 | 3>([0, 1, 2, 3]);
+      if (nextSlots[nextSlots.length - 1] === lastCorrectSlotRef.current) {
+        [nextSlots[0], nextSlots[nextSlots.length - 1]] = [
+          nextSlots[nextSlots.length - 1],
+          nextSlots[0],
+        ];
+      }
+      correctSlotDeckRef.current = nextSlots;
+    }
+
+    const targetSlot = correctSlotDeckRef.current.pop()!;
+    lastCorrectSlotRef.current = targetSlot;
+    return shuffleQuestionOptions(picked, targetSlot);
   }, []);
 
   // Question answer countdown timer (waits until match intro finishes)
