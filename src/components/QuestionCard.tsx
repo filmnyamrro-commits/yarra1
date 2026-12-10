@@ -201,7 +201,7 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
             {isCorrect ? (
               <>
                 <Sparkles className="h-4 w-4 text-emerald-600 shrink-0" />
-                <span>Awesome! +10 Points — Dice unlocked!</span>
+                <span>Awesome! That&apos;s correct — click Roll Dice on the board!</span>
               </>
             ) : (
               <>

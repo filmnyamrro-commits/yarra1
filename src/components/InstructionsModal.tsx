@@ -1,5 +1,6 @@
 import React from 'react';
 import { Award, BookOpen, Dices, HelpCircle, Users, X } from 'lucide-react';
+import { TOTAL_SQUARES } from '../data/boardConfig';
 import { playClick } from '../utils/sound';
 
 interface InstructionsModalProps {
@@ -49,10 +50,10 @@ export const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, on
           <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
               <Users className="h-4 w-4 text-sky-600" />
-              <span>1. Four-Player Turns</span>
+              <span>1. Two to Four Players</span>
             </div>
             <p className="mt-1.5 text-sm text-slate-600 leading-relaxed">
-              Four players take turns in order (Player 1, Player 2, Player 3, Player 4) with 2 Girls and 2 Boys competing on the same board.
+              Choose 2, 3, or 4 players to compete on the same board! Players take turns in order to answer science questions and race to square {TOTAL_SQUARES}.
             </p>
           </div>
 
@@ -62,7 +63,7 @@ export const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, on
               <span>2. Answer to Unlock Dice</span>
             </div>
             <p className="mt-1.5 text-sm text-slate-600 leading-relaxed">
-              On your turn, answer a science question before the chosen timer (10–35 seconds) runs out. A correct answer earns +10 points and unlocks the 3D dice! A wrong answer or timeout ends your turn.
+              On your turn, answer a science question before the chosen timer (10–35 seconds) runs out. A correct answer unlocks the 3D dice so you can roll! A wrong answer or timeout ends your turn.
             </p>
           </div>
 
@@ -82,7 +83,7 @@ export const InstructionsModal: React.FC<InstructionsModalProps> = ({ isOpen, on
               <span>4. Exact Roll Wins</span>
             </div>
             <p className="mt-1.5 text-sm text-slate-600 leading-relaxed">
-              The first player to land on square 100 wins! You must roll the exact number needed—if your roll is too high, you stay on your current square.
+              The first player to land on square {TOTAL_SQUARES} wins! You must roll the exact number needed—if your roll is too high, you stay on your current square.
             </p>
           </div>
         </div>

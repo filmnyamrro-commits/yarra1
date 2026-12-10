@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Shuffle, Sparkles } from 'lucide-react';
+import { ArrowRight, Shuffle, Sparkles, Users } from 'lucide-react';
 import {
   BACKPACK_OPTIONS,
   GLASSES_OPTIONS,
@@ -11,32 +11,38 @@ import {
   SHOE_OPTIONS,
   SKIN_TONES,
 } from '../data/boardConfig';
-import { CharacterConfig, Gender, Player } from '../types/game';
+import { CharacterConfig, Gender, Player, PlayerCount } from '../types/game';
 import { playClick } from '../utils/sound';
 import { CartoonCharacter } from './CartoonCharacter';
 import { CharacterPreview3D } from './CharacterPreview3D';
 
 interface CharacterCustomizerProps {
   players: Player[];
+  playerCount: PlayerCount;
+  onChangePlayerCount: (count: PlayerCount) => void;
   onUpdatePlayers: (players: Player[]) => void;
   onContinue: () => void;
   onBack: () => void;
 }
 
+const PLAYER_COUNT_OPTIONS: PlayerCount[] = [2, 3, 4];
+
 export const CharacterCustomizer: React.FC<CharacterCustomizerProps> = ({
   players,
+  playerCount,
+  onChangePlayerCount,
   onUpdatePlayers,
   onContinue,
   onBack,
 }) => {
   const [selectedIdx, setSelectedIdx] = useState(0);
-  const [swapNote, setSwapNote] = useState<string | null>(null);
-
-  const activePlayer = players[selectedIdx];
+  const safeSelectedIdx = selectedIdx < playerCount ? selectedIdx : 0;
+  const visiblePlayers = players.slice(0, playerCount);
+  const activePlayer = visiblePlayers[safeSelectedIdx];
 
   const updateActiveCharacter = (patch: Partial<CharacterConfig>) => {
     const next = players.map((p, idx) =>
-      idx === selectedIdx
+      idx === safeSelectedIdx
         ? { ...p, character: { ...p.character, ...patch } }
         : p
     );
@@ -45,7 +51,7 @@ export const CharacterCustomizer: React.FC<CharacterCustomizerProps> = ({
 
   const handleNameChange = (name: string) => {
     const next = players.map((p, idx) =>
-      idx === selectedIdx ? { ...p, name } : p
+      idx === safeSelectedIdx ? { ...p, name } : p
     );
     onUpdatePlayers(next);
   };
@@ -54,52 +60,21 @@ export const CharacterCustomizer: React.FC<CharacterCustomizerProps> = ({
     if (activePlayer.character.gender === targetGender) return;
     playClick();
 
-    // Find another player who currently has targetGender so we always keep 2 Girls & 2 Boys
-    const swapIdx = players.findIndex(
-      (p, idx) => idx !== selectedIdx && p.character.gender === targetGender
-    );
+    const nextHair =
+      targetGender === 'girl' &&
+      (activePlayer.character.hairStyle === 'short' ||
+        activePlayer.character.hairStyle === 'spiky')
+        ? 'pigtails'
+        : targetGender === 'boy' &&
+          (activePlayer.character.hairStyle === 'pigtails' ||
+            activePlayer.character.hairStyle === 'buns')
+        ? 'spiky'
+        : activePlayer.character.hairStyle;
 
-    if (swapIdx === -1) return;
-
-    const previousGender = activePlayer.character.gender;
-    const next = players.map((p, idx) => {
-      if (idx === selectedIdx) {
-        return {
-          ...p,
-          character: {
-            ...p.character,
-            gender: targetGender,
-            hairStyle:
-              targetGender === 'girl' && (p.character.hairStyle === 'short' || p.character.hairStyle === 'spiky')
-                ? 'pigtails'
-                : targetGender === 'boy' && (p.character.hairStyle === 'pigtails' || p.character.hairStyle === 'buns')
-                ? 'spiky'
-                : p.character.hairStyle,
-          },
-        };
-      }
-      if (idx === swapIdx) {
-        return {
-          ...p,
-          character: {
-            ...p.character,
-            gender: previousGender,
-            hairStyle:
-              previousGender === 'girl' && (p.character.hairStyle === 'short' || p.character.hairStyle === 'spiky')
-                ? 'wavy'
-                : previousGender === 'boy' && (p.character.hairStyle === 'pigtails' || p.character.hairStyle === 'buns')
-                ? 'short'
-                : p.character.hairStyle,
-          },
-        };
-      }
-      return p;
+    updateActiveCharacter({
+      gender: targetGender,
+      hairStyle: nextHair,
     });
-
-    onUpdatePlayers(next);
-    setSwapNote(
-      `Swapped gender with Player ${players[swapIdx].id} (${players[swapIdx].name || `Player ${players[swapIdx].id}`}) to keep 2 Girls & 2 Boys.`
-    );
   };
 
   const handleRandomize = () => {
@@ -131,10 +106,10 @@ export const CharacterCustomizer: React.FC<CharacterCustomizerProps> = ({
             Step 1 of 2 · Team Setup
           </p>
           <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-            Customize Your Four Scientists
+            Choose Players &amp; Customize Scientists
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Design all four characters below. Teams always include 2 Girls and 2 Boys.
+            Pick how many players are playing (2 to 4) and customize each scientist below.
           </p>
         </div>
 
@@ -163,10 +138,59 @@ export const CharacterCustomizer: React.FC<CharacterCustomizerProps> = ({
         </div>
       </div>
 
-      {/* 4 Player Slot Tabs */}
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {players.map((p, idx) => {
-          const isSelected = idx === selectedIdx;
+      {/* Number of Players Selector (2 to 4) */}
+      <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
+            <Users className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-sm font-extrabold text-slate-900">Number of Players</h2>
+            <p className="text-xs text-slate-500">
+              Choose between 2, 3, or 4 players for this match.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          {PLAYER_COUNT_OPTIONS.map((count) => {
+            const active = playerCount === count;
+            return (
+              <button
+                key={count}
+                type="button"
+                onClick={() => {
+                  playClick();
+                  onChangePlayerCount(count);
+                  if (selectedIdx >= count) {
+                    setSelectedIdx(0);
+                  }
+                }}
+                className={`min-h-[42px] whitespace-nowrap rounded-xl border px-4 py-2 text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                  active
+                    ? 'border-sky-600 bg-sky-600 text-white shadow-xs'
+                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                {count} Players
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Active Player Slot Tabs */}
+      <div
+        className={`mb-6 grid grid-cols-2 gap-3 ${
+          playerCount === 2
+            ? 'sm:grid-cols-2'
+            : playerCount === 3
+            ? 'sm:grid-cols-3'
+            : 'sm:grid-cols-4'
+        }`}
+      >
+        {visiblePlayers.map((p, idx) => {
+          const isSelected = idx === safeSelectedIdx;
           return (
             <button
               key={p.id}
@@ -174,7 +198,6 @@ export const CharacterCustomizer: React.FC<CharacterCustomizerProps> = ({
               onClick={() => {
                 playClick();
                 setSelectedIdx(idx);
-                setSwapNote(null);
               }}
               className={`flex items-center gap-3 rounded-2xl border p-3 text-left transition-all cursor-pointer ${
                 isSelected
@@ -200,12 +223,6 @@ export const CharacterCustomizer: React.FC<CharacterCustomizerProps> = ({
           );
         })}
       </div>
-
-      {swapNote && (
-        <div className="mb-4 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs font-medium text-sky-900">
-          {swapNote}
-        </div>
-      )}
 
       {/* Main Customizer Split */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
@@ -252,7 +269,7 @@ export const CharacterCustomizer: React.FC<CharacterCustomizerProps> = ({
 
           <div className="mt-4 w-full">
             <span className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Character Gender (2 Girls &amp; 2 Boys Required)
+              Character Gender
             </span>
             <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
               {(['girl', 'boy'] as Gender[]).map((g) => {
@@ -528,7 +545,9 @@ export const CharacterCustomizer: React.FC<CharacterCustomizerProps> = ({
           <div className="flex items-center justify-between border-t border-slate-100 pt-4">
             <div className="flex items-center gap-2 text-xs text-slate-500">
               <Sparkles className="h-4 w-4 text-amber-500" />
-              <span>Customize all 4 player tabs before continuing to difficulty selection.</span>
+              <span>
+                Customize all {playerCount} player tabs before continuing to difficulty selection.
+              </span>
             </div>
             <button
               type="button"

@@ -1,4 +1,5 @@
 import { GradeLevel, ScienceQuestion } from '../types/game';
+import { EXTRA_SCIENCE_QUESTIONS } from './extraScienceQuestions';
 
 export const GRADE_INFO: Record<
   GradeLevel,
@@ -42,7 +43,7 @@ export const GRADE_INFO: Record<
   },
 };
 
-export const SCIENCE_QUESTIONS: ScienceQuestion[] = [
+const BASE_SCIENCE_QUESTIONS: ScienceQuestion[] = [
   // ==================== GRADE 1 (20 questions) ====================
   {
     id: 'g1-1',
@@ -1274,4 +1275,9 @@ export const SCIENCE_QUESTIONS: ScienceQuestion[] = [
     correctIndex: 0,
     explanation: 'A control group does not receive the experimental change, letting scientists compare results accurately.',
   },
+];
+
+export const SCIENCE_QUESTIONS: ScienceQuestion[] = [
+  ...BASE_SCIENCE_QUESTIONS,
+  ...EXTRA_SCIENCE_QUESTIONS,
 ];

@@ -9,38 +9,47 @@ import {
   ShoeType,
 } from '../types/game';
 
+export const TOTAL_SQUARES = 40;
+export const BOARD_COLS = 8;
+export const BOARD_ROWS = 5;
+
 export interface SquareCoord {
   square: number;
-  row: number; // 0 (top) to 9 (bottom)
-  col: number; // 0 (left) to 9 (right)
+  row: number; // 0 (top) to 4 (bottom)
+  col: number; // 0 (left) to 7 (right)
   xPercent: number; // center x in 0..100
   yPercent: number; // center y in 0..100
+  svgX: number; // center x in 0..(BOARD_COLS*10)
+  svgY: number; // center y in 0..(BOARD_ROWS*10)
 }
 
 export function getSquareCoordinates(square: number): SquareCoord {
-  const clamped = Math.max(1, Math.min(100, square));
+  const clamped = Math.max(1, Math.min(TOTAL_SQUARES, square));
   const zeroBased = clamped - 1;
-  const rowFromBottom = Math.floor(zeroBased / 10); // 0..9
-  const row = 9 - rowFromBottom; // 9 (bottom) to 0 (top)
-  const indexInRow = zeroBased % 10;
-  const col = rowFromBottom % 2 === 0 ? indexInRow : 9 - indexInRow;
+  const rowFromBottom = Math.floor(zeroBased / BOARD_COLS); // 0..4
+  const row = BOARD_ROWS - 1 - rowFromBottom; // 4 (bottom) to 0 (top)
+  const indexInRow = zeroBased % BOARD_COLS;
+  const col =
+    rowFromBottom % 2 === 0 ? indexInRow : BOARD_COLS - 1 - indexInRow;
 
   return {
     square: clamped,
     row,
     col,
-    xPercent: col * 10 + 5,
-    yPercent: row * 10 + 5,
+    xPercent: ((col + 0.5) / BOARD_COLS) * 100,
+    yPercent: ((row + 0.5) / BOARD_ROWS) * 100,
+    svgX: col * 10 + 5,
+    svgY: row * 10 + 5,
   };
 }
 
 export const BOARD_CONNECTIONS: BoardConnection[] = [
-  // Ladders (upward)
+  // 5 Ladders (upward)
   {
     id: 'ladder-1',
     type: 'ladder',
-    from: 4,
-    to: 25,
+    from: 3,
+    to: 18,
     primaryColor: '#0284C7',
     secondaryColor: '#BAE6FD',
     label: 'Microscope Boost',
@@ -48,8 +57,8 @@ export const BOARD_CONNECTIONS: BoardConnection[] = [
   {
     id: 'ladder-2',
     type: 'ladder',
-    from: 13,
-    to: 46,
+    from: 7,
+    to: 22,
     primaryColor: '#059669',
     secondaryColor: '#A7F3D0',
     label: 'Photosynthesis Climb',
@@ -57,8 +66,8 @@ export const BOARD_CONNECTIONS: BoardConnection[] = [
   {
     id: 'ladder-3',
     type: 'ladder',
-    from: 27,
-    to: 53,
+    from: 11,
+    to: 26,
     primaryColor: '#D97706',
     secondaryColor: '#FDE68A',
     label: 'Solar Rocket Lift',
@@ -66,8 +75,8 @@ export const BOARD_CONNECTIONS: BoardConnection[] = [
   {
     id: 'ladder-4',
     type: 'ladder',
-    from: 33,
-    to: 49,
+    from: 16,
+    to: 31,
     primaryColor: '#7C3AED',
     secondaryColor: '#DDD6FE',
     label: 'Magnet Pull',
@@ -75,46 +84,19 @@ export const BOARD_CONNECTIONS: BoardConnection[] = [
   {
     id: 'ladder-5',
     type: 'ladder',
-    from: 42,
-    to: 63,
+    from: 21,
+    to: 38,
     primaryColor: '#0D9488',
     secondaryColor: '#99F6E4',
-    label: 'Water Vapor Rise',
-  },
-  {
-    id: 'ladder-6',
-    type: 'ladder',
-    from: 50,
-    to: 69,
-    primaryColor: '#E11D48',
-    secondaryColor: '#FECDD3',
-    label: 'Kinetic Leap',
-  },
-  {
-    id: 'ladder-7',
-    type: 'ladder',
-    from: 62,
-    to: 81,
-    primaryColor: '#2563EB',
-    secondaryColor: '#BFDBFE',
-    label: 'Circuit Shortcut',
-  },
-  {
-    id: 'ladder-8',
-    type: 'ladder',
-    from: 74,
-    to: 92,
-    primaryColor: '#16A34A',
-    secondaryColor: '#BBF7D0',
     label: 'Gravity Slingshot',
   },
 
-  // Snakes (downward)
+  // 5 Snakes (downward)
   {
     id: 'snake-1',
     type: 'snake',
-    from: 24,
-    to: 5,
+    from: 14,
+    to: 4,
     primaryColor: '#10B981',
     secondaryColor: '#047857',
     label: 'Slithery Specimen',
@@ -122,8 +104,8 @@ export const BOARD_CONNECTIONS: BoardConnection[] = [
   {
     id: 'snake-2',
     type: 'snake',
-    from: 38,
-    to: 18,
+    from: 24,
+    to: 8,
     primaryColor: '#F97316',
     secondaryColor: '#C2410C',
     label: 'Friction Slip',
@@ -131,8 +113,8 @@ export const BOARD_CONNECTIONS: BoardConnection[] = [
   {
     id: 'snake-3',
     type: 'snake',
-    from: 47,
-    to: 26,
+    from: 29,
+    to: 12,
     primaryColor: '#8B5CF6',
     secondaryColor: '#5B21B6',
     label: 'Gravity Drop',
@@ -140,44 +122,17 @@ export const BOARD_CONNECTIONS: BoardConnection[] = [
   {
     id: 'snake-4',
     type: 'snake',
-    from: 56,
-    to: 35,
+    from: 35,
+    to: 19,
     primaryColor: '#EC4899',
     secondaryColor: '#9D174D',
-    label: 'Tectonic Slide',
+    label: 'Condensation Drip',
   },
   {
     id: 'snake-5',
     type: 'snake',
-    from: 68,
-    to: 48,
-    primaryColor: '#06B6D4',
-    secondaryColor: '#0E7490',
-    label: 'Condensation Drip',
-  },
-  {
-    id: 'snake-6',
-    type: 'snake',
-    from: 79,
-    to: 58,
-    primaryColor: '#EAB308',
-    secondaryColor: '#A16207',
-    label: 'Static Shock',
-  },
-  {
-    id: 'snake-7',
-    type: 'snake',
-    from: 89,
-    to: 67,
-    primaryColor: '#EF4444',
-    secondaryColor: '#991B1B',
-    label: 'Orbit Drift',
-  },
-  {
-    id: 'snake-8',
-    type: 'snake',
-    from: 97,
-    to: 78,
+    from: 39,
+    to: 27,
     primaryColor: '#14B8A6',
     secondaryColor: '#115E59',
     label: 'Hypothesis Twist',
@@ -267,7 +222,6 @@ export const INITIAL_PLAYERS: Player[] = [
     name: 'Maya',
     accentColor: '#E11D48',
     position: 1,
-    points: 0,
     correctCount: 0,
     wrongCount: 0,
     character: {
@@ -288,7 +242,6 @@ export const INITIAL_PLAYERS: Player[] = [
     name: 'Zoe',
     accentColor: '#7C3AED',
     position: 1,
-    points: 0,
     correctCount: 0,
     wrongCount: 0,
     character: {
@@ -309,7 +262,6 @@ export const INITIAL_PLAYERS: Player[] = [
     name: 'Leo',
     accentColor: '#0284C7',
     position: 1,
-    points: 0,
     correctCount: 0,
     wrongCount: 0,
     character: {
@@ -330,7 +282,6 @@ export const INITIAL_PLAYERS: Player[] = [
     name: 'Noah',
     accentColor: '#059669',
     position: 1,
-    points: 0,
     correctCount: 0,
     wrongCount: 0,
     character: {

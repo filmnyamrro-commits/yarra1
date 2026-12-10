@@ -107,3 +107,28 @@ export function playVictory() {
   ];
   melody.forEach((m) => playTone(m.f, m.d, 'triangle', 0.15, m.t));
 }
+
+export function playIntroFanfare() {
+  const notes = [
+    { f: 440, d: 0.11, t: 0 },
+    { f: 554.37, d: 0.11, t: 0.11 },
+    { f: 659.25, d: 0.12, t: 0.22 },
+    { f: 880, d: 0.28, t: 0.34 },
+  ];
+  notes.forEach((n) => playTone(n.f, n.d, 'triangle', 0.13, n.t));
+}
+
+export function speakIntro(text: string) {
+  if (isMuted || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    return;
+  }
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.rate = 0.98;
+    utterance.pitch = 1.1;
+    window.speechSynthesis.speak(utterance);
+  } catch {
+    // Ignore speech synthesis errors on unsupported environments
+  }
+}

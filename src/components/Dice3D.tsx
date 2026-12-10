@@ -1,5 +1,6 @@
 import React from 'react';
 import { Dices, Lock } from 'lucide-react';
+import { TOTAL_SQUARES } from '../data/boardConfig';
 
 interface Dice3DProps {
   value: number | null;
@@ -131,7 +132,7 @@ export const Dice3D: React.FC<Dice3DProps> = ({
             </p>
           )}
           <p className="mt-0.5 text-xs text-slate-500">
-            Exact roll required to land on square 100.
+            Exact roll required to land on square {TOTAL_SQUARES}.
           </p>
         </div>
       </div>

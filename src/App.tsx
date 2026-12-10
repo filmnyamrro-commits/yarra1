@@ -3,6 +3,7 @@ import {
   Award,
   BookOpen,
   Dices,
+  Film,
   HelpCircle,
   Pause,
   Play,
@@ -14,20 +15,21 @@ import {
 } from 'lucide-react';
 import { CartoonCharacter } from './components/CartoonCharacter';
 import { CharacterCustomizer } from './components/CharacterCustomizer';
-import { Dice3D } from './components/Dice3D';
 import { DifficultySelector } from './components/DifficultySelector';
 import { GameBoard3D } from './components/GameBoard3D';
 import { InstructionsModal } from './components/InstructionsModal';
+import { IntroVideo } from './components/IntroVideo';
 import { QuestionCard } from './components/QuestionCard';
 import { ScoreboardPanel } from './components/ScoreboardPanel';
 import { VictoryScreen } from './components/VictoryScreen';
-import { BOARD_CONNECTIONS, INITIAL_PLAYERS } from './data/boardConfig';
+import { BOARD_CONNECTIONS, INITIAL_PLAYERS, TOTAL_SQUARES } from './data/boardConfig';
 import { GRADE_INFO, SCIENCE_QUESTIONS } from './data/scienceQuestions';
 import {
   DifficultySetting,
   GameScreen,
   GradeLevel,
   Player,
+  PlayerCount,
   ScienceQuestion,
   TimerSeconds,
   TurnPhase,
@@ -45,13 +47,48 @@ import {
   setSoundMuted,
 } from './utils/sound';
 
+const USED_QUESTIONS_STORAGE_KEY = 'yarra_used_question_ids_v1';
+const ALL_GRADES: GradeLevel[] = [1, 2, 3, 4, 5, 6];
+
+function shuffleArray<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function loadUsedQuestionIds(): Set<string> {
+  try {
+    const raw = window.localStorage.getItem(USED_QUESTIONS_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    const validIds = new Set(SCIENCE_QUESTIONS.map((q) => q.id));
+    return new Set(parsed.filter((id): id is string => typeof id === 'string' && validIds.has(id)));
+  } catch {
+    return new Set();
+  }
+}
+
+function saveUsedQuestionIds(ids: Set<string>): void {
+  try {
+    window.localStorage.setItem(USED_QUESTIONS_STORAGE_KEY, JSON.stringify([...ids]));
+  } catch {
+    // Ignore storage quota or private-browsing errors
+  }
+}
+
 export function App() {
   const [screen, setScreen] = useState<GameScreen>('welcome');
   const [players, setPlayers] = useState<Player[]>(INITIAL_PLAYERS);
+  const [playerCount, setPlayerCount] = useState<PlayerCount>(4);
   const [difficulty, setDifficulty] = useState<DifficultySetting>(3);
   const [timerSeconds, setTimerSeconds] = useState<TimerSeconds>(20);
   const [soundOn, setSoundOn] = useState(true);
   const [showInstructions, setShowInstructions] = useState(false);
+  const [showWelcomeVideo, setShowWelcomeVideo] = useState(false);
 
   // Active game state
   const [currentTurnIdx, setCurrentTurnIdx] = useState(0);
@@ -65,13 +102,17 @@ export function App() {
   const [diceValue, setDiceValue] = useState<number | null>(null);
   const [spinNonce, setSpinNonce] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const [showMatchIntro, setShowMatchIntro] = useState(false);
   const [winner, setWinner] = useState<Player | null>(null);
   const [boardEvent, setBoardEvent] = useState<{
     text: string;
     type: 'ladder' | 'snake' | 'exact' | 'info';
   } | null>(null);
 
-  const usedQuestionIdsRef = useRef<Set<string>>(new Set());
+  const usedQuestionIdsRef = useRef<Set<string> | null>(null);
+  const questionDecksRef = useRef<Map<GradeLevel, ScienceQuestion[]>>(new Map());
+  const gradeDeckRef = useRef<GradeLevel[]>([]);
+  const recentQuestionIdsRef = useRef<string[]>([]);
   const timersRef = useRef<number[]>([]);
 
   const clearAllTimers = useCallback(() => {
@@ -99,28 +140,61 @@ export function App() {
   };
 
   const drawNextQuestion = useCallback((diff: DifficultySetting): ScienceQuestion => {
-    const targetGrade: GradeLevel =
-      diff === 'random'
-        ? ((Math.floor(Math.random() * 6) + 1) as GradeLevel)
-        : diff;
+    if (!usedQuestionIdsRef.current) {
+      usedQuestionIdsRef.current = loadUsedQuestionIds();
+    }
+    const usedIds = usedQuestionIdsRef.current;
 
-    const pool = SCIENCE_QUESTIONS.filter((q) => q.grade === targetGrade);
-    let unused = pool.filter((q) => !usedQuestionIdsRef.current.has(q.id));
-
-    if (unused.length === 0) {
-      // Clear only this grade's used IDs so we cycle smoothly without repeating early
-      pool.forEach((q) => usedQuestionIdsRef.current.delete(q.id));
-      unused = pool;
+    let targetGrade: GradeLevel;
+    if (diff === 'random') {
+      if (gradeDeckRef.current.length === 0) {
+        // Prioritize grades that still have unseen questions
+        const gradesWithUnused = ALL_GRADES.filter((g) =>
+          SCIENCE_QUESTIONS.some((q) => q.grade === g && !usedIds.has(q.id))
+        );
+        gradeDeckRef.current = shuffleArray(
+          gradesWithUnused.length > 0 ? gradesWithUnused : ALL_GRADES
+        );
+      }
+      targetGrade = gradeDeckRef.current.pop()!;
+    } else {
+      targetGrade = diff;
     }
 
-    const picked = unused[Math.floor(Math.random() * unused.length)];
-    usedQuestionIdsRef.current.add(picked.id);
+    let deck = questionDecksRef.current.get(targetGrade) ?? [];
+    if (deck.length === 0) {
+      const pool = SCIENCE_QUESTIONS.filter((q) => q.grade === targetGrade);
+      let unused = pool.filter((q) => !usedIds.has(q.id));
+
+      if (unused.length === 0) {
+        // All 50 questions in this grade have been seen; reset only this grade
+        pool.forEach((q) => usedIds.delete(q.id));
+        unused = pool;
+      }
+
+      // Shuffle and push any recently asked IDs toward the back so they never repeat back-to-back
+      const recentSet = new Set(recentQuestionIdsRef.current);
+      const nonRecent = shuffleArray(unused.filter((q) => !recentSet.has(q.id)));
+      const recent = shuffleArray(unused.filter((q) => recentSet.has(q.id)));
+      deck = [...recent, ...nonRecent]; // pop() draws from end, so nonRecent comes out first
+      questionDecksRef.current.set(targetGrade, deck);
+    }
+
+    const picked = deck.pop()!;
+    questionDecksRef.current.set(targetGrade, deck);
+    usedIds.add(picked.id);
+    saveUsedQuestionIds(usedIds);
+
+    recentQuestionIdsRef.current = [
+      ...recentQuestionIdsRef.current.slice(-14),
+      picked.id,
+    ];
     return picked;
   }, []);
 
-  // Question answer countdown timer
+  // Question answer countdown timer (waits until match intro finishes)
   useEffect(() => {
-    if (screen !== 'playing' || turnPhase !== 'answering' || isPaused) return;
+    if (screen !== 'playing' || turnPhase !== 'answering' || isPaused || showMatchIntro) return;
 
     const intervalId = window.setInterval(() => {
       setTimeLeft((prev) => {
@@ -137,7 +211,7 @@ export function App() {
     }, 1000);
 
     return () => window.clearInterval(intervalId);
-  }, [screen, turnPhase, isPaused]);
+  }, [screen, turnPhase, isPaused, showMatchIntro]);
 
   // Handle timeout when countdown reaches 0
   useEffect(() => {
@@ -163,12 +237,10 @@ export function App() {
   const startFreshMatch = useCallback(
     (diffToUse: DifficultySetting) => {
       clearAllTimers();
-      usedQuestionIdsRef.current.clear();
       setPlayers((prev) =>
         prev.map((p) => ({
           ...p,
           position: 1,
-          points: 0,
           correctCount: 0,
           wrongCount: 0,
         }))
@@ -182,6 +254,7 @@ export function App() {
       setBoardEvent(null);
       setWinner(null);
       setIsPaused(false);
+      setShowMatchIntro(true);
       setCurrentQuestion(drawNextQuestion(diffToUse));
       setScreen('playing');
     },
@@ -191,7 +264,7 @@ export function App() {
   const advanceTurn = useCallback(
     (nextPlayerIdx?: number) => {
       setCurrentTurnIdx((prev) =>
-        nextPlayerIdx !== undefined ? nextPlayerIdx : (prev + 1) % 4
+        nextPlayerIdx !== undefined ? nextPlayerIdx : (prev + 1) % playerCount
       );
       setTurnPhase('answering');
       setTimeLeft(timerSeconds);
@@ -200,7 +273,7 @@ export function App() {
       setBoardEvent(null);
       setCurrentQuestion(drawNextQuestion(difficulty));
     },
-    [difficulty, drawNextQuestion, timerSeconds]
+    [difficulty, drawNextQuestion, playerCount, timerSeconds]
   );
 
   const handleSelectAnswer = (optionIdx: number) => {
@@ -214,7 +287,6 @@ export function App() {
         idx === currentTurnIdx
           ? {
               ...p,
-              points: p.points + (isCorrect ? 10 : 0),
               correctCount: p.correctCount + (isCorrect ? 1 : 0),
               wrongCount: p.wrongCount + (isCorrect ? 0 : 1),
             }
@@ -231,6 +303,8 @@ export function App() {
     }
   };
 
+  const activePlayers = players.slice(0, playerCount);
+
   const handleRollDice = () => {
     // Strictly enforce: can ONLY roll after answering correctly
     if (turnPhase !== 'answered_correct' || isPaused) return;
@@ -242,18 +316,18 @@ export function App() {
     setBoardEvent(null);
     playDiceRoll();
 
-    const activePlayer = players[currentTurnIdx];
+    const activePlayer = activePlayers[currentTurnIdx] ?? activePlayers[0];
     const startPos = activePlayer.position;
     const rawTarget = startPos + roll;
 
     scheduleTimer(() => {
       setTurnPhase('moving');
 
-      // Exact 100 winning rule check
-      if (rawTarget > 100) {
-        const needed = 100 - startPos;
+      // Exact winning square rule check
+      if (rawTarget > TOTAL_SQUARES) {
+        const needed = TOTAL_SQUARES - startPos;
         setBoardEvent({
-          text: `Rolled ${roll} — ${activePlayer.name.trim() || `Player ${activePlayer.id}`} needs an exact ${needed} to land on 100!`,
+          text: `Rolled ${roll} — ${activePlayer.name.trim() || `Player ${activePlayer.id}`} needs an exact ${needed} to land on ${TOTAL_SQUARES}!`,
           type: 'exact',
         });
         scheduleTimer(() => {
@@ -278,14 +352,16 @@ export function App() {
 
       const afterHopsDelay = roll * stepMs + 280;
       scheduleTimer(() => {
-        if (rawTarget === 100) {
+        if (rawTarget === TOTAL_SQUARES) {
           playVictory();
-          const finalPlayers = players.map((p, idx) =>
-            idx === currentTurnIdx
-              ? { ...p, position: 100, points: p.points + 50 }
-              : p
+          const finalPlayers = activePlayers.map((p, idx) =>
+            idx === currentTurnIdx ? { ...p, position: TOTAL_SQUARES } : p
           );
-          setPlayers(finalPlayers);
+          setPlayers((prev) =>
+            prev.map((p, idx) =>
+              idx === currentTurnIdx ? { ...p, position: TOTAL_SQUARES } : p
+            )
+          );
           setWinner(finalPlayers[currentTurnIdx]);
           setScreen('victory');
           return;
@@ -296,7 +372,7 @@ export function App() {
           if (connection.type === 'ladder') {
             playLadderClimb();
             setBoardEvent({
-              text: `${connection.label}! Climb ${connection.from} → ${connection.to} (+5 Bonus Points!)`,
+              text: `${connection.label}! Climb ladder from ${connection.from} to ${connection.to}!`,
               type: 'ladder',
             });
           } else {
@@ -310,14 +386,7 @@ export function App() {
           scheduleTimer(() => {
             setPlayers((prev) =>
               prev.map((p, idx) =>
-                idx === currentTurnIdx
-                  ? {
-                      ...p,
-                      position: connection.to,
-                      points:
-                        p.points + (connection.type === 'ladder' ? 5 : 0),
-                    }
-                  : p
+                idx === currentTurnIdx ? { ...p, position: connection.to } : p
               )
             );
             scheduleTimer(() => {
@@ -339,7 +408,12 @@ export function App() {
     startFreshMatch(difficulty);
   };
 
-  const activePlayer = players[currentTurnIdx];
+  const handleChangePlayerCount = (count: PlayerCount) => {
+    setPlayerCount(count);
+    setCurrentTurnIdx((prev) => (prev < count ? prev : 0));
+  };
+
+  const activePlayer = activePlayers[currentTurnIdx] ?? activePlayers[0];
   const difficultyLabel =
     difficulty === 'random'
       ? 'Random (Grades 1–6)'
@@ -450,14 +524,17 @@ export function App() {
           <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-12">
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-center rounded-3xl border border-slate-200 bg-white p-6 sm:p-10 shadow-xs">
               <div className="lg:col-span-7">
-                <p className="text-xs font-bold uppercase tracking-wider text-sky-700">
-                  4-Player Educational Board Game · Grades 1–6 Science
+                <p className="text-sm sm:text-base font-extrabold text-emerald-700">
+                  Welcome to Snake and Leaders of Science!
+                </p>
+                <p className="mt-1 text-xs font-bold uppercase tracking-wider text-sky-700">
+                  2–4 Player Educational Board Game · Grades 1–6 Science
                 </p>
                 <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl leading-[1.1] text-balance">
                   YARRA SCIENCE SNAKES OF LEADERS
                 </h1>
                 <p className="mt-4 text-base text-slate-600 leading-relaxed max-w-2xl">
-                  Team up with four customizable characters—two girls and two boys—and race to square 100! Answer science questions correctly to unlock the 3D dice, climb ladders, dodge sneaky snakes, and learn along the way.
+                  Welcome to Snake and Leaders of Science! Play with 2 to 4 customizable characters and race to square {TOTAL_SQUARES}. Answer science questions correctly to unlock the 3D dice on the board, climb ladders, dodge sneaky snakes, and learn along the way.
                 </p>
 
                 <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -471,6 +548,18 @@ export function App() {
                   >
                     <Play className="h-5 w-5 fill-current" />
                     <span>Start Game</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playClick();
+                      setShowWelcomeVideo(true);
+                    }}
+                    className="flex min-h-[48px] items-center gap-2 whitespace-nowrap rounded-xl border border-sky-200 bg-sky-50 px-5 py-3 text-sm font-bold text-sky-800 hover:bg-sky-100 cursor-pointer"
+                  >
+                    <Film className="h-4 w-4 text-sky-600" />
+                    <span>Watch Intro Video</span>
                   </button>
 
                   <button
@@ -491,16 +580,16 @@ export function App() {
                   <div>
                     <div className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
                       <Users className="h-4 w-4 text-sky-600" />
-                      <span>4 Custom Players</span>
+                      <span>2–4 Custom Players</span>
                     </div>
                     <p className="mt-1 text-xs text-slate-600">
-                      2 Girls &amp; 2 Boys with custom hair, outfits, glasses, hats &amp; shoes.
+                      Pick 2, 3, or 4 players with custom hair, outfits, glasses, hats &amp; shoes.
                     </p>
                   </div>
                   <div>
                     <div className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
                       <Sparkles className="h-4 w-4 text-emerald-600" />
-                      <span>120 Science Questions</span>
+                      <span>300 Science Questions</span>
                     </div>
                     <p className="mt-1 text-xs text-slate-600">
                       Grades 1–6 plus Random Level mode across 12 science topics.
@@ -512,31 +601,58 @@ export function App() {
                       <span>Answer to Roll</span>
                     </div>
                     <p className="mt-1 text-xs text-slate-600">
-                      Correct answers unlock the 3D dice; exact roll lands on 100.
+                      Correct answers unlock the 3D dice on the board; exact roll wins!
                     </p>
                   </div>
                 </div>
               </div>
 
-              {/* Right Showcase: 4 Cartoon Scientists */}
-              <div className="lg:col-span-5 grid grid-cols-2 gap-3 rounded-2xl border border-slate-200 bg-sky-50/60 p-4">
-                {players.map((p) => (
-                  <div
-                    key={p.id}
-                    className="flex flex-col items-center rounded-xl border border-slate-200 bg-white p-3 text-center"
-                  >
-                    <CartoonCharacter
-                      config={p.character}
-                      variant="full"
-                      mood="happy"
-                      className="h-28 w-24"
-                    />
-                    <div className="mt-1 text-xs font-bold text-slate-900">{p.name}</div>
-                    <div className="text-[11px] text-slate-500 capitalize">
-                      Player {p.id} · {p.character.gender}
-                    </div>
+              {/* Right Showcase: Active 2-4 Cartoon Scientists */}
+              <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-sky-50/60 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-sky-800">
+                    Players ({playerCount})
+                  </span>
+                  <div className="flex items-center gap-1 rounded-lg border border-sky-200 bg-white p-0.5">
+                    {([2, 3, 4] as PlayerCount[]).map((cnt) => (
+                      <button
+                        key={cnt}
+                        type="button"
+                        onClick={() => {
+                          playClick();
+                          handleChangePlayerCount(cnt);
+                        }}
+                        className={`rounded-md px-2.5 py-1 text-xs font-bold cursor-pointer transition-colors ${
+                          playerCount === cnt
+                            ? 'bg-sky-600 text-white'
+                            : 'text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        {cnt}P
+                      </button>
+                    ))}
                   </div>
-                ))}
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  {activePlayers.map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex flex-col items-center rounded-xl border border-slate-200 bg-white p-3 text-center"
+                    >
+                      <CartoonCharacter
+                        config={p.character}
+                        variant="full"
+                        mood="happy"
+                        className="h-28 w-24"
+                      />
+                      <div className="mt-1 text-xs font-bold text-slate-900">{p.name}</div>
+                      <div className="text-[11px] text-slate-500 capitalize">
+                        Player {p.id} · {p.character.gender}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
@@ -546,6 +662,8 @@ export function App() {
         {screen === 'customize' && (
           <CharacterCustomizer
             players={players}
+            playerCount={playerCount}
+            onChangePlayerCount={handleChangePlayerCount}
             onUpdatePlayers={setPlayers}
             onBack={() => setScreen('welcome')}
             onContinue={() => setScreen('difficulty')}
@@ -557,9 +675,11 @@ export function App() {
           <DifficultySelector
             difficulty={difficulty}
             timerSeconds={timerSeconds}
-            players={players}
+            playerCount={playerCount}
+            players={activePlayers}
             onSelectDifficulty={setDifficulty}
             onSelectTimer={setTimerSeconds}
+            onChangePlayerCount={handleChangePlayerCount}
             onBack={() => setScreen('customize')}
             onStartGame={() => startFreshMatch(difficulty)}
           />
@@ -573,13 +693,19 @@ export function App() {
               {/* Left Zone: Interactive 3D Snakes & Ladders Board */}
               <div className="lg:col-span-7">
                 <GameBoard3D
-                  players={players}
+                  players={activePlayers}
                   activePlayerId={activePlayer.id}
                   boardEvent={boardEvent}
+                  diceValue={diceValue}
+                  spinNonce={spinNonce}
+                  canRollDice={turnPhase === 'answered_correct' && !isPaused}
+                  isDiceRolling={turnPhase === 'rolling'}
+                  isDiceMoving={turnPhase === 'moving'}
+                  onRollDice={handleRollDice}
                 />
               </div>
 
-              {/* Right Zone: Question Card, 3D Dice, Scoreboard */}
+              {/* Right Zone: Question Card & Scoreboard */}
               <div className="lg:col-span-5 flex flex-col gap-4">
                 <QuestionCard
                   activePlayer={activePlayer}
@@ -596,26 +722,36 @@ export function App() {
                   }}
                 />
 
-                <Dice3D
-                  value={diceValue}
-                  spinNonce={spinNonce}
-                  isLocked={turnPhase !== 'answered_correct'}
-                  isRolling={turnPhase === 'rolling'}
-                  isMoving={turnPhase === 'moving'}
-                  onRoll={handleRollDice}
-                />
-
                 <ScoreboardPanel
-                  players={players}
+                  players={activePlayers}
                   activePlayerId={activePlayer.id}
                 />
               </div>
             </div>
 
+            {/* Match Start Intro Video */}
+            {showMatchIntro && (
+              <div
+                className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Welcome to Snake and Leaders of Science intro video"
+              >
+                <div className="w-full max-w-4xl animate-pop-in">
+                  <IntroVideo
+                    players={activePlayers}
+                    onComplete={() => setShowMatchIntro(false)}
+                    autoAdvanceOnEnd
+                    ctaLabel="Skip Intro & Play"
+                  />
+                </div>
+              </div>
+            )}
+
             {/* Pause Overlay */}
             {isPaused && (
               <div
-                className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-xs"
+                className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-4"
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="pause-title"
@@ -628,7 +764,7 @@ export function App() {
                     Game Paused
                   </h2>
                   <p className="mt-1.5 text-sm text-slate-600">
-                    Take a quick break! Resume whenever all four players are ready.
+                    Take a quick break! Resume whenever all {playerCount} players are ready.
                   </p>
                   <div className="mt-6 flex flex-col gap-2.5">
                     <button
@@ -661,7 +797,7 @@ export function App() {
         {screen === 'victory' && winner && (
           <VictoryScreen
             winner={winner}
-            players={players}
+            players={activePlayers}
             onPlayAgain={() => startFreshMatch(difficulty)}
             onCustomizeAgain={() => {
               clearAllTimers();
@@ -670,6 +806,25 @@ export function App() {
           />
         )}
       </main>
+
+      {/* Welcome Screen Intro Video Modal */}
+      {showWelcomeVideo && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Welcome to Snake and Leaders of Science intro video"
+        >
+          <div className="w-full max-w-4xl animate-pop-in">
+            <IntroVideo
+              players={activePlayers}
+              onComplete={() => setShowWelcomeVideo(false)}
+              autoAdvanceOnEnd={false}
+              ctaLabel="Close Video"
+            />
+          </div>
+        </div>
+      )}
 
       {/* Instructions Modal */}
       <InstructionsModal
@@ -681,7 +836,7 @@ export function App() {
       <footer className="border-t border-slate-200 bg-white py-3 px-4 text-center text-xs text-slate-500">
         <span className="inline-flex items-center gap-1.5">
           <Award className="h-3.5 w-3.5 text-amber-600" />
-          YARRA SCIENCE SNAKES OF LEADERS · 4-Player Educational Edition
+          YARRA SCIENCE SNAKES OF LEADERS · 2–4 Player Educational Edition
         </span>
       </footer>
     </div>

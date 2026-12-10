@@ -40,13 +40,13 @@ export interface Player {
   id: number;
   name: string;
   accentColor: string;
-  position: number; // 1 to 100
-  points: number;
+  position: number; // 1 to 40
   correctCount: number;
   wrongCount: number;
   character: CharacterConfig;
 }
 
+export type PlayerCount = 2 | 3 | 4;
 export type GradeLevel = 1 | 2 | 3 | 4 | 5 | 6;
 export type DifficultySetting = GradeLevel | 'random';
 export type TimerSeconds = 10 | 15 | 20 | 25 | 30 | 35;

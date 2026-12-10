@@ -1,29 +1,40 @@
 import React from 'react';
-import { ArrowLeft, CheckCircle2, Clock, Play, Shuffle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Clock, Play, Shuffle, Users } from 'lucide-react';
 import { GRADE_INFO } from '../data/scienceQuestions';
-import { DifficultySetting, GradeLevel, Player, TimerSeconds } from '../types/game';
+import {
+  DifficultySetting,
+  GradeLevel,
+  Player,
+  PlayerCount,
+  TimerSeconds,
+} from '../types/game';
 import { playClick } from '../utils/sound';
 import { CartoonCharacter } from './CartoonCharacter';
 
 interface DifficultySelectorProps {
   difficulty: DifficultySetting;
   timerSeconds: TimerSeconds;
+  playerCount: PlayerCount;
   players: Player[];
   onSelectDifficulty: (diff: DifficultySetting) => void;
   onSelectTimer: (seconds: TimerSeconds) => void;
+  onChangePlayerCount: (count: PlayerCount) => void;
   onStartGame: () => void;
   onBack: () => void;
 }
 
 const GRADES: GradeLevel[] = [1, 2, 3, 4, 5, 6];
 const TIMER_OPTIONS: TimerSeconds[] = [10, 15, 20, 25, 30, 35];
+const PLAYER_COUNT_OPTIONS: PlayerCount[] = [2, 3, 4];
 
 export const DifficultySelector: React.FC<DifficultySelectorProps> = ({
   difficulty,
   timerSeconds,
+  playerCount,
   players,
   onSelectDifficulty,
   onSelectTimer,
+  onChangePlayerCount,
   onStartGame,
   onBack,
 }) => {
@@ -185,36 +196,67 @@ export const DifficultySelector: React.FC<DifficultySelectorProps> = ({
         </div>
       </div>
 
-      {/* Team Lineup + Start Game CTA */}
-      <div className="mt-6 flex flex-col items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:flex-row">
-        <div className="flex flex-wrap items-center gap-4">
-          {players.map((p) => (
-            <div key={p.id} className="flex items-center gap-2">
-              <div
-                style={{ borderColor: p.accentColor }}
-                className="flex h-10 w-10 items-center justify-center rounded-full border-2 bg-slate-50"
-              >
-                <CartoonCharacter config={p.character} variant="token" className="h-8 w-8" />
-              </div>
-              <div className="text-xs">
-                <div className="font-bold text-slate-900">{p.name.trim() || `Player ${p.id}`}</div>
-                <div className="text-slate-500 capitalize">{p.character.gender}</div>
-              </div>
-            </div>
-          ))}
+      {/* Team Lineup + Player Count + Start Game CTA */}
+      <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+        <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+            <Users className="h-4 w-4 text-sky-600" />
+            <span>Players Playing ({playerCount} Players)</span>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            {PLAYER_COUNT_OPTIONS.map((count) => {
+              const active = playerCount === count;
+              return (
+                <button
+                  key={count}
+                  type="button"
+                  onClick={() => {
+                    playClick();
+                    onChangePlayerCount(count);
+                  }}
+                  className={`min-h-[38px] whitespace-nowrap rounded-xl border px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                    active
+                      ? 'border-sky-600 bg-sky-600 text-white'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {count} Players
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            playClick();
-            onStartGame();
-          }}
-          className="flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-emerald-600 px-7 py-3 text-base font-bold text-white shadow-sm hover:bg-emerald-700 active:scale-[0.98] cursor-pointer"
-        >
-          <Play className="h-5 w-5 fill-current" />
-          <span>Start Game</span>
-        </button>
+        <div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
+          <div className="flex flex-wrap items-center gap-4">
+            {players.map((p) => (
+              <div key={p.id} className="flex items-center gap-2">
+                <div
+                  style={{ borderColor: p.accentColor }}
+                  className="flex h-10 w-10 items-center justify-center rounded-full border-2 bg-slate-50"
+                >
+                  <CartoonCharacter config={p.character} variant="token" className="h-8 w-8" />
+                </div>
+                <div className="text-xs">
+                  <div className="font-bold text-slate-900">{p.name.trim() || `Player ${p.id}`}</div>
+                  <div className="text-slate-500 capitalize">{p.character.gender}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              playClick();
+              onStartGame();
+            }}
+            className="flex min-h-[48px] w-full sm:w-auto items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-emerald-600 px-7 py-3 text-base font-bold text-white shadow-sm hover:bg-emerald-700 active:scale-[0.98] cursor-pointer"
+          >
+            <Play className="h-5 w-5 fill-current" />
+            <span>Start Game</span>
+          </button>
+        </div>
       </div>
     </div>
   );

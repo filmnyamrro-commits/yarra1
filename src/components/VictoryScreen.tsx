@@ -1,5 +1,6 @@
 import React from 'react';
 import { Award, RotateCcw, Users } from 'lucide-react';
+import { TOTAL_SQUARES } from '../data/boardConfig';
 import { Player } from '../types/game';
 import { playClick } from '../utils/sound';
 import { CartoonCharacter } from './CartoonCharacter';
@@ -45,14 +46,14 @@ export const VictoryScreen: React.FC<VictoryScreenProps> = ({
       <div className="relative rounded-3xl border border-slate-200 bg-white p-6 sm:p-10 shadow-sm text-center">
         <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-700">
           <Award className="h-4 w-4" />
-          <span>Square 100 Reached · Grand Science Champion</span>
+          <span>Square {TOTAL_SQUARES} Reached · Grand Science Champion</span>
         </div>
 
         <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
           Congratulations, {winner.name.trim() || `Player ${winner.id}`}!
         </h1>
         <p className="mt-2 text-sm text-slate-600 max-w-xl mx-auto">
-          Amazing science teamwork from all four players! Everyone sharpened their brain power on the journey to square 100.
+          Amazing science teamwork from all {players.length} players! Everyone sharpened their brain power on the journey to square {TOTAL_SQUARES}.
         </p>
 
         {/* Winning 3D Character Showcase */}
@@ -65,7 +66,7 @@ export const VictoryScreen: React.FC<VictoryScreenProps> = ({
           />
         </div>
 
-        {/* All 4 Players Final Standings */}
+        {/* All Players Final Standings */}
         <div className="mt-8 text-left">
           <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500 mb-3">
             Final Standings &amp; Science Stats
@@ -104,11 +105,9 @@ export const VictoryScreen: React.FC<VictoryScreenProps> = ({
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="font-mono text-base font-extrabold tabular-nums text-amber-700">
-                    {p.points} pts
-                  </div>
-                  <div className="font-mono text-xs font-semibold tabular-nums text-slate-500">
-                    Square {p.position}
+                  <div className="text-xs text-slate-500">Square</div>
+                  <div className="font-mono text-lg font-extrabold tabular-nums text-slate-900">
+                    {p.position}
                   </div>
                 </div>
               </div>
